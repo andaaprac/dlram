@@ -1,0 +1,61 @@
+import numpy as np
+import pandas as pd
+
+# 1. Load data
+train = pd.read_csv("TRAIN_DATA_SET.csv")
+test = pd.read_csv("TEST_DATA_SET.csv")
+
+# 2. Check data
+print(train.info())
+
+# 3. Drop ID + convert output
+train = train.drop("Loan_ID", axis=1)
+test = test.drop("Loan_ID", axis=1)
+train["Loan_Status"] = train["Loan_Status"].map({"Y":1, "N":0})
+
+# 4. Fill missing values (1 line)
+train = train.fillna(train.mode().iloc[0])
+test = test.fillna(test.mode().iloc[0])
+
+# 5. Convert text → numbers (1 block)
+mapping = {
+    "Male":1,"Female":0,
+    "Yes":1,"No":0,
+    "Graduate":1,"Not Graduate":0,
+    "Urban":2,"Semiurban":1,"Rural":0,
+    "3+":3
+}
+train.replace(mapping, inplace=True)
+test.replace(mapping, inplace=True)
+
+# 6. Convert everything to float (IMPORTANT FIX)
+train = train.astype(float)
+test = test.astype(float)
+
+# 7. Split data
+X = train.drop("Loan_Status", axis=1).values
+y = train["Loan_Status"].values.reshape(-1,1)
+X_test = test.values
+
+# 8. Sigmoid
+def sigmoid(x):
+    return 1/(1+np.exp(-x))
+
+# 9. Initialize weights
+W1 = np.random.randn(X.shape[1],5)
+W2 = np.random.randn(5,1)
+
+# 10. Training
+for i in range(1000):
+    h = sigmoid(np.dot(X, W1))
+    out = sigmoid(np.dot(h, W2))
+    
+    error = y - out
+    
+    W2 += h.T.dot(error*(out*(1-out))) * 0.01
+    W1 += X.T.dot((error*(out*(1-out))).dot(W2.T)*(h*(1-h))) * 0.01
+
+# 11. Prediction
+pred = sigmoid(np.dot(sigmoid(np.dot(X_test, W1)), W2)) > 0.5
+
+print(pred[:10])
