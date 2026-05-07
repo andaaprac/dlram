@@ -1,0 +1,254 @@
+import random
+import pickle
+
+# =========================
+# Tic Tac Toe Environment
+# =========================
+
+class TicTacToe:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.board = [' '] * 9
+        self.done = False
+        self.winner = None
+        return tuple(self.board)
+
+    def available_moves(self):
+        return [i for i, spot in enumerate(self.board) if spot == ' ']
+
+    def make_move(self, position, player):
+
+        if self.board[position] == ' ':
+            self.board[position] = player
+
+            if self.check_winner(player):
+                self.done = True
+                self.winner = player
+
+            elif ' ' not in self.board:
+                self.done = True
+                self.winner = 'Draw'
+
+            return True
+
+        return False
+
+    def check_winner(self, player):
+
+        win_conditions = [
+            [0,1,2],[3,4,5],[6,7,8],
+            [0,3,6],[1,4,7],[2,5,8],
+            [0,4,8],[2,4,6]
+        ]
+
+        for condition in win_conditions:
+            if all(self.board[i] == player for i in condition):
+                return True
+
+        return False
+
+    def print_board(self):
+
+        for i in range(0, 9, 3):
+            print(self.board[i:i+3])
+
+# =========================
+# Q-Learning Agent
+# =========================
+
+class QLearningAgent:
+
+    def __init__(self,
+                 alpha=0.1,
+                 gamma=0.9,
+                 epsilon=0.2):
+
+        self.q_table = {}
+        self.alpha = alpha
+        self.gamma = gamma
+        self.epsilon = epsilon
+
+    def get_q_value(self, state, action):
+
+        if (state, action) not in self.q_table:
+            self.q_table[(state, action)] = 0.0
+
+        return self.q_table[(state, action)]
+
+    def choose_action(self, state, available_moves):
+
+        # Exploration
+        if random.uniform(0,1) < self.epsilon:
+            return random.choice(available_moves)
+
+        # Exploitation
+        q_values = [self.get_q_value(state, a)
+                    for a in available_moves]
+
+        max_q = max(q_values)
+
+        best_actions = [
+            a for a in available_moves
+            if self.get_q_value(state, a) == max_q
+        ]
+
+        return random.choice(best_actions)
+
+    def update_q_value(self,
+                       state,
+                       action,
+                       reward,
+                       next_state,
+                       next_moves):
+
+        current_q = self.get_q_value(state, action)
+
+        if next_moves:
+            future_q = max(
+                [self.get_q_value(next_state, a)
+                 for a in next_moves]
+            )
+        else:
+            future_q = 0
+
+        updated_q = current_q + self.alpha * (
+            reward + self.gamma * future_q - current_q
+        )
+
+        self.q_table[(state, action)] = updated_q
+
+# =========================
+# Training Function
+# =========================
+
+def train(agent, episodes=50000):
+
+    env = TicTacToe()
+
+    for episode in range(episodes):
+
+        state = env.reset()
+
+        while not env.done:
+
+            # Agent move
+            moves = env.available_moves()
+
+            action = agent.choose_action(state, moves)
+
+            env.make_move(action, 'X')
+
+            next_state = tuple(env.board)
+
+            # Rewards
+            if env.winner == 'X':
+                reward = 1
+
+            elif env.winner == 'Draw':
+                reward = 0.5
+
+            else:
+                reward = 0
+
+            next_moves = env.available_moves()
+
+            agent.update_q_value(
+                state,
+                action,
+                reward,
+                next_state,
+                next_moves
+            )
+
+            state = next_state
+
+            if env.done:
+                break
+
+            # Random opponent
+            opponent_move = random.choice(
+                env.available_moves()
+            )
+
+            env.make_move(opponent_move, 'O')
+
+            if env.winner == 'O':
+
+                agent.update_q_value(
+                    state,
+                    action,
+                    -1,
+                    tuple(env.board),
+                    []
+                )
+
+    print("Training completed!")
+
+# =========================
+# Human vs AI
+# =========================
+
+def play_human_vs_ai(agent):
+
+    env = TicTacToe()
+
+    state = env.reset()
+
+    print("\nYou are O")
+    env.print_board()
+
+    while not env.done:
+
+        # AI Move
+        ai_action = agent.choose_action(
+            state,
+            env.available_moves()
+        )
+
+        env.make_move(ai_action, 'X')
+
+        print("\nAI Move:")
+        env.print_board()
+
+        if env.done:
+            break
+
+        # Human Move
+        human_move = int(
+            input("\nEnter position (0-8): ")
+        )
+
+        while human_move not in env.available_moves():
+            human_move = int(input("Invalid move. Try again: "))
+
+        env.make_move(human_move, 'O')
+
+        state = tuple(env.board)
+
+        env.print_board()
+
+    print("\nGame Over!")
+
+    if env.winner == 'Draw':
+        print("It's a draw!")
+
+    else:
+        print(f"{env.winner} wins!")
+
+# =========================
+# MAIN
+# =========================
+
+agent = QLearningAgent()
+
+train(agent, episodes=50000)
+
+play_human_vs_ai(agent)
+
+# Save trained model
+with open("tictactoe_qtable.pkl", "wb") as f:
+    pickle.dump(agent.q_table, f)
+
+print("Model saved!")
